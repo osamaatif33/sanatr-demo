@@ -37,40 +37,42 @@
     <div class="status" id="status"><span class="spin" id="spin"></span><span id="statusText">بنجهّز النظام…</span></div>
     <p class="hint" id="hint">أول فتح بياخد من ٣٠ لـ ٦٠ ثانية، وبعدها بيفتح فورًا.</p>
     <a class="cta" id="openBtn" href="https://sanatr-saas.onrender.com/" rel="noopener">افتح سناتر</a>
-    <p class="foot">لو الصفحة مااتحولتش لوحدها، اضغط «افتح سناتر».</p>
+    <p class="foot">لو مااتحولتش لوحده، اضغط «افتح سناتر».</p>
   </main>
 <script>
 (function () {
   var APP = 'https://sanatr-saas.onrender.com';
-  var started = Date.now(); var tries = 0; var done = false;
+  var started = Date.now(); var tries = 0; var done = false; var WARM_LIMIT = 35;
   function el(id){ return document.getElementById(id); }
   function say(t){ el('statusText').textContent = t; }
-  function probe() {
-    return new Promise(function (resolve) {
-      var ctrl = new AbortController();
-      var timer = setTimeout(function () { ctrl.abort(); }, 9000);
-      fetch(APP + '/api/health?t=' + Date.now(), { cache: 'no-store', signal: ctrl.signal })
-        .then(function (r) { clearTimeout(timer); return r.ok ? r.json() : null; })
-        .then(function (j) { resolve(!!(j && j.ok)); })
-        .catch(function () { clearTimeout(timer); resolve(false); });
-    });
-  }
-  function ready() {
+  function go() {
     if (done) return; done = true;
     el('spin').className = 'spin done';
-    say('تمام — النظام قام، بنحوّلك دلوقتي…');
-    el('hint').textContent = 'لو مااتحولتش أوتوماتيك، اضغط «افتح سناتر».';
-    setTimeout(function () { window.location.replace(APP + '/'); }, 700);
+    say('بنفتح سناتر دلوقتي…');
+    window.location.replace(APP + '/');
+  }
+  function ping(mode) {
+    return new Promise(function (resolve) {
+      var ctrl = new AbortController();
+      var timer = setTimeout(function () { ctrl.abort(); }, 8000);
+      fetch(APP + '/api/health?t=' + Date.now(), { cache: 'no-store', mode: mode, signal: ctrl.signal })
+        .then(function (r) { clearTimeout(timer); resolve(r); })
+        .catch(function () { clearTimeout(timer); resolve(null); });
+    });
   }
   async function loop() {
     if (done) return; tries++;
-    if (await probe()) { ready(); return; }
+    var r = await ping('cors');
+    if (r && r.ok) {
+      try { var j = await r.json(); if (j && j.ok) { done = true; el('spin').className = 'spin done'; say('تمام — النظام قام، بنحوّلك…'); setTimeout(go, 500); return; } } catch (e) {}
+    }
+    await ping('no-cors');
     var secs = Math.round((Date.now() - started) / 1000);
     if (tries === 1) say('بنجهّز النظام…');
-    else if (secs < 70) say('لسه بيصحى… (' + secs + ' ثانية)');
-    else say('بياخد وقت أطول من المعتاد، بنحاول تاني… (' + secs + ' ثانية)');
-    if (secs > 40) el('hint').textContent = 'لو زادت عن دقيقة، اضغط «افتح سناتر» وهيفتح لوحده.';
-    setTimeout(loop, tries < 3 ? 1500 : 3000);
+    else if (secs < WARM_LIMIT) say('لسه بيصحى… (' + secs + ' ثانية)');
+    if (secs >= WARM_LIMIT) { go(); return; }
+    if (secs > 20) el('hint').textContent = 'بنفتحه لك أوتوماتيك بعد ثواني، أو اضغط «افتح سناتر».';
+    setTimeout(loop, 2500);
   }
   loop();
 })();
